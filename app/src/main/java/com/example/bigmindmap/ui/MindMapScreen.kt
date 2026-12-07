@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PictureAsPdf
+import com.example.bigmindmap.ui.components.SavedMindMapsDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,25 +88,13 @@ fun MindMapScreen(
                         )
                     }
 
-                    // Export PDF action
+                    // Open Saved Mind Maps List
                     IconButton(
-                        onClick = {
-                            pdfCreateLauncher.launch("MindMap_${System.currentTimeMillis()}.pdf")
-                        }
+                        onClick = { viewModel.setShowSavedMapsDialog(true) }
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PictureAsPdf,
-                            contentDescription = "Eksport PDF"
-                        )
-                    }
-
-                    // Create new map
-                    IconButton(
-                        onClick = { viewModel.createNewMindMap("Pohon Mind Map") }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Peta Baru"
+                            imageVector = Icons.Default.FolderOpen,
+                            contentDescription = "Daftar Peta Tersimpan"
                         )
                     }
                 }
@@ -229,6 +219,21 @@ fun MindMapScreen(
                         viewModel.updateNodeAttachment(selectedNode.id, type, uri)
                         viewModel.setShowAttachmentDialog(false)
                     }
+                )
+            }
+
+            // Saved Mind Maps Dialog
+            if (uiState.showSavedMapsDialog) {
+                SavedMindMapsDialog(
+                    savedMaps = uiState.savedMapsList,
+                    currentMapId = uiState.currentMindMapId,
+                    onDismiss = { viewModel.setShowSavedMapsDialog(false) },
+                    onLoadMap = { id -> viewModel.loadSavedMindMap(id) },
+                    onDeleteMap = { id -> viewModel.deleteSavedMindMap(id) },
+                    onSaveCurrent = { viewModel.saveCurrentMap() },
+                    onSaveCurrentAs = { title -> viewModel.saveCurrentMapAs(title) },
+                    onNewMap = { title -> viewModel.createNewMindMap(title) },
+                    onExportPdf = { pdfCreateLauncher.launch("MindMap_${System.currentTimeMillis()}.pdf") }
                 )
             }
         }

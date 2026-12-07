@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+import com.example.bigmindmap.model.SavedMindMap
+import java.util.UUID
+
 data class MindMapUiState(
     val nodes: Map<String, MindMapNode> = emptyMap(),
     val selectedNodeId: String? = null,
@@ -26,6 +29,9 @@ data class MindMapUiState(
     val showColorPickerDialog: Boolean = false,
     val showAttachmentDialog: Boolean = false,
     val showShapePickerDialog: Boolean = false,
+    val showSavedMapsDialog: Boolean = false,
+    val currentMindMapId: String? = null,
+    val savedMapsList: List<SavedMindMap> = emptyList(),
     val canUndo: Boolean = false
 )
 
@@ -68,27 +74,124 @@ class MindMapViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun loadFromPrefs() {
-        val json = prefs.getString("nodes_data", null)
-        if (json != null) {
+        val listJson = prefs.getString("saved_mindmaps_list", null)
+        if (listJson != null) {
             try {
-                val type = object : TypeToken<Map<String, MindMapNode>>() {}.type
-                val savedMap: Map<String, MindMapNode> = gson.fromJson(json, type)
-                _uiState.value = _uiState.value.copy(nodes = savedMap)
+                val type = object : TypeToken<List<SavedMindMap>>() {}.type
+                val list: List<SavedMindMap> = gson.fromJson(listJson, type)
+                val activeId = prefs.getString("active_mindmap_id", list.firstOrNull()?.id)
+                val activeMap = list.find { it.id == activeId } ?: list.firstOrNull()
+
+                if (activeMap != null) {
+                    _uiState.value = _uiState.value.copy(
+                        nodes = activeMap.nodes,
+                        currentMindMapId = activeMap.id,
+                        savedMapsList = list
+                    )
+                    return
+                }
             } catch (e: Exception) {
-                loadPresetMindMap()
+                e.printStackTrace()
             }
-        } else {
-            loadPresetMindMap()
         }
+
+        // Fallback: load preset map if no saved list exists yet
+        loadPresetMindMap()
     }
 
     private fun saveNodes(nodes: Map<String, MindMapNode>) {
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(300) // Debounce save to avoid stuttering during rapid drag
-            val json = gson.toJson(nodes)
-            prefs.edit().putString("nodes_data", json).apply()
+
+            var currentId = _uiState.value.currentMindMapId
+            val currentTitle = nodes.values.find { it.isRoot }?.text ?: "Pohon Mind Map"
+
+            if (currentId == null) {
+                currentId = UUID.randomUUID().toString()
+                _uiState.value = _uiState.value.copy(currentMindMapId = currentId)
+            }
+
+            val currentSavedMap = SavedMindMap(
+                id = currentId,
+                title = currentTitle,
+                lastModified = System.currentTimeMillis(),
+                nodes = nodes
+            )
+
+            val updatedList = _uiState.value.savedMapsList.filter { it.id != currentId } + currentSavedMap
+            _uiState.value = _uiState.value.copy(savedMapsList = updatedList)
+
+            val listJson = gson.toJson(updatedList)
+            prefs.edit()
+                .putString("saved_mindmaps_list", listJson)
+                .putString("active_mindmap_id", currentId)
+                .apply()
         }
+    }
+
+    fun loadSavedMindMap(id: String) {
+        val targetMap = _uiState.value.savedMapsList.find { it.id == id } ?: return
+        _uiState.value = _uiState.value.copy(
+            nodes = targetMap.nodes,
+            currentMindMapId = targetMap.id,
+            selectedNodeId = null,
+            scale = 0.5f,
+            offsetX = 0f,
+            offsetY = 0f
+        )
+        prefs.edit().putString("active_mindmap_id", id).apply()
+        setShowSavedMapsDialog(false)
+    }
+
+    fun deleteSavedMindMap(id: String) {
+        saveStateForUndo()
+        val updatedList = _uiState.value.savedMapsList.filter { it.id != id }
+        _uiState.value = _uiState.value.copy(savedMapsList = updatedList)
+
+        val listJson = gson.toJson(updatedList)
+        prefs.edit().putString("saved_mindmaps_list", listJson).apply()
+
+        if (_uiState.value.currentMindMapId == id) {
+            val nextMap = updatedList.firstOrNull()
+            if (nextMap != null) {
+                loadSavedMindMap(nextMap.id)
+            } else {
+                createNewMindMap("Pohon Mind Map Baru")
+            }
+        }
+    }
+
+    fun saveCurrentMap() {
+        saveNodes(_uiState.value.nodes)
+    }
+
+    fun saveCurrentMapAs(title: String) {
+        val rootNode = _uiState.value.nodes.values.find { it.isRoot }
+        val updatedNodes = if (rootNode != null) {
+            _uiState.value.nodes + (rootNode.id to rootNode.copy(text = title))
+        } else _uiState.value.nodes
+
+        val newId = UUID.randomUUID().toString()
+        val newMap = SavedMindMap(
+            id = newId,
+            title = title,
+            lastModified = System.currentTimeMillis(),
+            nodes = updatedNodes
+        )
+
+        val updatedList = _uiState.value.savedMapsList + newMap
+        _uiState.value = _uiState.value.copy(
+            nodes = updatedNodes,
+            currentMindMapId = newId,
+            savedMapsList = updatedList
+        )
+
+        val listJson = gson.toJson(updatedList)
+        prefs.edit()
+            .putString("saved_mindmaps_list", listJson)
+            .putString("active_mindmap_id", newId)
+            .apply()
     }
 
     /**
@@ -509,6 +612,10 @@ class MindMapViewModel(application: Application) : AndroidViewModel(application)
 
     fun setShowShapePickerDialog(show: Boolean) {
         _uiState.value = _uiState.value.copy(showShapePickerDialog = show)
+    }
+
+    fun setShowSavedMapsDialog(show: Boolean) {
+        _uiState.value = _uiState.value.copy(showSavedMapsDialog = show)
     }
 
     private fun recalculateLayout(nodes: Map<String, MindMapNode>, resetView: Boolean = false) {
