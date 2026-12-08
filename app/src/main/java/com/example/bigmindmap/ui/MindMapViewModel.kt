@@ -144,6 +144,25 @@ class MindMapViewModel(application: Application) : AndroidViewModel(application)
         setShowSavedMapsDialog(false)
     }
 
+    fun importMindMap(savedMap: SavedMindMap) {
+        saveStateForUndo()
+        val updatedList = _uiState.value.savedMapsList.filter { it.id != savedMap.id } + savedMap
+        _uiState.value = _uiState.value.copy(
+            nodes = savedMap.nodes,
+            currentMindMapId = savedMap.id,
+            savedMapsList = updatedList,
+            selectedNodeId = null,
+            scale = 0.5f,
+            offsetX = 0f,
+            offsetY = 0f
+        )
+        val listJson = gson.toJson(updatedList)
+        prefs.edit()
+            .putString("saved_mindmaps_list", listJson)
+            .putString("active_mindmap_id", savedMap.id)
+            .apply()
+    }
+
     fun deleteSavedMindMap(id: String) {
         saveStateForUndo()
         val updatedList = _uiState.value.savedMapsList.filter { it.id != id }

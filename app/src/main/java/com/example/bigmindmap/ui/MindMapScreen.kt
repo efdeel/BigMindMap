@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bigmindmap.export.PdfExporter
+import com.example.bigmindmap.export.MindMapFileExporter
 import com.example.bigmindmap.ui.canvas.MindMapCanvas
 import com.example.bigmindmap.ui.components.CanvasControlOverlay
 import com.example.bigmindmap.ui.components.ColorPickerDialog
@@ -59,6 +60,45 @@ fun MindMapScreen(
                 }
             } catch (e: Exception) {
                 Toast.makeText(context, "Gagal menyimpan PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val bmmExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val title = uiState.nodes.values.find { it.isRoot }?.text ?: "Mind Map"
+                val fileUri = MindMapFileExporter.createShareFileUri(context, title, uiState.nodes)
+                if (fileUri != null) {
+                    context.contentResolver.openInputStream(fileUri)?.use { input ->
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    Toast.makeText(context, "Berkas Mind Map berhasil disimpan!", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Gagal menyimpan berkas: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val bmmImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val importedMap = MindMapFileExporter.importFromUri(context, uri)
+                if (importedMap != null) {
+                    viewModel.importMindMap(importedMap)
+                    Toast.makeText(context, "Berhasil mengimpor \"${importedMap.title}\"!", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(context, "Format berkas tidak valid", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Gagal mengimpor berkas: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -224,6 +264,7 @@ fun MindMapScreen(
 
             // Saved Mind Maps Dialog
             if (uiState.showSavedMapsDialog) {
+                val activeTitle = uiState.nodes.values.find { it.isRoot }?.text ?: "Mind Map"
                 SavedMindMapsDialog(
                     savedMaps = uiState.savedMapsList,
                     currentMapId = uiState.currentMindMapId,
@@ -233,7 +274,10 @@ fun MindMapScreen(
                     onSaveCurrent = { viewModel.saveCurrentMap() },
                     onSaveCurrentAs = { title -> viewModel.saveCurrentMapAs(title) },
                     onNewMap = { title -> viewModel.createNewMindMap(title) },
-                    onExportPdf = { pdfCreateLauncher.launch("MindMap_${System.currentTimeMillis()}.pdf") }
+                    onExportPdf = { pdfCreateLauncher.launch("${activeTitle}.pdf") },
+                    onShareMap = { MindMapFileExporter.shareViaIntent(context, activeTitle, uiState.nodes) },
+                    onExportBmmFile = { bmmExportLauncher.launch("${activeTitle}.bmm") },
+                    onImportBmmFile = { bmmImportLauncher.launch(arrayOf("*/*", "application/json")) }
                 )
             }
         }
