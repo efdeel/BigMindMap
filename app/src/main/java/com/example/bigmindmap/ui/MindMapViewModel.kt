@@ -290,6 +290,9 @@ class MindMapViewModel(application: Application) : AndroidViewModel(application)
             branch4_2.id to branch4_2
         )
 
+        val presetMapId = UUID.randomUUID().toString()
+        _uiState.value = _uiState.value.copy(currentMindMapId = presetMapId)
+
         recalculateLayout(nodeMap, resetView = true)
     }
 
@@ -586,10 +589,32 @@ class MindMapViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Creates a new blank mind map with custom root title.
+     * Creates a new blank mind map with custom root title, ensuring previous map is safely preserved in saved list.
      */
     fun createNewMindMap(rootTitle: String = "Pohon Mind Map") {
         saveStateForUndo()
+
+        // 1. Force save current active mind map so it is safely preserved in saved list
+        val currentNodes = _uiState.value.nodes
+        if (currentNodes.isNotEmpty()) {
+            val currentId = _uiState.value.currentMindMapId ?: UUID.randomUUID().toString()
+            val currentTitle = currentNodes.values.find { it.isRoot }?.text ?: "Pohon Mind Map"
+            val currentSavedMap = SavedMindMap(
+                id = currentId,
+                title = currentTitle,
+                lastModified = System.currentTimeMillis(),
+                nodes = currentNodes
+            )
+            val updatedList = _uiState.value.savedMapsList.filter { it.id != currentId } + currentSavedMap
+            _uiState.value = _uiState.value.copy(savedMapsList = updatedList)
+            prefs.edit().putString("saved_mindmaps_list", gson.toJson(updatedList)).apply()
+        }
+
+        // 2. Assign a BRAND NEW unique ID for the new mind map
+        val newMindMapId = UUID.randomUUID().toString()
+        _uiState.value = _uiState.value.copy(currentMindMapId = newMindMapId)
+
+        // 3. Create new root node
         val root = MindMapNode(
             text = rootTitle,
             colorHex = 0xFF3F51B5
