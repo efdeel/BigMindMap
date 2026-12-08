@@ -30,6 +30,7 @@ data class MindMapUiState(
     val showAttachmentDialog: Boolean = false,
     val showShapePickerDialog: Boolean = false,
     val showSavedMapsDialog: Boolean = false,
+    val showMediaViewerDialog: Boolean = false,
     val currentMindMapId: String? = null,
     val savedMapsList: List<SavedMindMap> = emptyList(),
     val canUndo: Boolean = false
@@ -660,6 +661,32 @@ class MindMapViewModel(application: Application) : AndroidViewModel(application)
 
     fun setShowSavedMapsDialog(show: Boolean) {
         _uiState.value = _uiState.value.copy(showSavedMapsDialog = show)
+    }
+
+    fun setShowMediaViewerDialog(show: Boolean) {
+        _uiState.value = _uiState.value.copy(showMediaViewerDialog = show)
+    }
+
+    fun removeAttachment(nodeId: String, attachmentType: String) {
+        saveStateForUndo()
+        val nodes = _uiState.value.nodes.toMutableMap()
+        val node = nodes[nodeId] ?: return
+
+        val updatedNode = when (attachmentType) {
+            "image" -> node.copy(imageUri = null)
+            "video" -> node.copy(videoUri = null)
+            "audio" -> node.copy(audioUri = null)
+            "note" -> node.copy(noteText = null)
+            else -> node
+        }
+
+        nodes[nodeId] = updatedNode
+        _uiState.value = _uiState.value.copy(nodes = nodes)
+        saveNodes(nodes)
+
+        if (updatedNode.imageUri == null && updatedNode.videoUri == null && updatedNode.audioUri == null && updatedNode.noteText.isNullOrBlank()) {
+            setShowMediaViewerDialog(false)
+        }
     }
 
     private fun recalculateLayout(nodes: Map<String, MindMapNode>, resetView: Boolean = false) {

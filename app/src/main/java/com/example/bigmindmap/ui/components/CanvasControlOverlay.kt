@@ -5,6 +5,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Card
@@ -66,6 +70,8 @@ fun CanvasControlOverlay(
     onPickColor: () -> Unit,
     onPickShape: () -> Unit,
     onAddAttachment: () -> Unit,
+    hasAttachments: Boolean = false,
+    onViewAttachments: () -> Unit = {},
     onDeleteNode: () -> Unit,
     onNodeScaleChanged: (Float) -> Unit,
     modifier: Modifier = Modifier
@@ -131,35 +137,31 @@ fun CanvasControlOverlay(
             }
         }
 
-        // Quick Actions Bar (Positioned relatively to the selected node)
+        // Quick Actions Bar (Always Horizontally Centered on Screen)
         if (hasSelectedNode && selectedNodeX != null && selectedNodeY != null && selectedNodeHeight != null) {
-            val nodeXPx = with(density) { selectedNodeX.dp.toPx() }
             val nodeYPx = with(density) { selectedNodeY.dp.toPx() }
             val nodeHeightPx = with(density) { selectedNodeHeight.dp.toPx() }
 
-            val screenXPx = centerXPx + nodeXPx * scale + offsetX
             val screenYPx = centerYPx + nodeYPx * scale + offsetY
+            val maxYPx = with(density) { maxHeight.toPx() }
 
-            val maxXPx = with(density) { maxWidth.toPx() }
-            
-            // Calculate Y offset so the menu is drawn above the node.
+            // Calculate Y offset so the menu is drawn above the node, staying within screen bounds.
             val menuYOffsetPx = screenYPx - (nodeHeightPx * selectedNodeScale * scale / 2f) - with(density) { 135.dp.toPx() }
+            val clampedYPx = menuYOffsetPx.roundToInt().coerceIn(
+                with(density) { 16.dp.toPx() }.roundToInt(),
+                (maxYPx - with(density) { 150.dp.toPx() }).roundToInt()
+            )
 
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
                 AnimatedVisibility(
                     visible = hasSelectedNode,
                     enter = fadeIn() + slideInVertically { it / 2 },
                     exit = fadeOut() + slideOutVertically { it / 2 },
                     modifier = Modifier.offset {
-                        IntOffset(
-                            // Center horizontally relative to node. Width is roughly 250dp
-                            x = (screenXPx - with(density) { 125.dp.toPx() }).roundToInt().coerceIn(
-                                16.dp.toPx().roundToInt(),
-                                (maxXPx - 266.dp.toPx()).roundToInt()
-                            ),
-                            // Prevent clipping at the top
-                            y = menuYOffsetPx.roundToInt().coerceAtLeast(16.dp.toPx().roundToInt())
-                        )
+                        IntOffset(x = 0, y = clampedYPx)
                     }
                 ) {
                     Column(
@@ -198,7 +200,7 @@ fun CanvasControlOverlay(
                             }
                         }
 
-                        // Quick Actions Toolbar
+                        // Quick Actions Toolbar (Compact layout with horizontal scroll support)
                         Card(
                             shape = RoundedCornerShape(24.dp),
                             colors = CardDefaults.cardColors(
@@ -207,33 +209,64 @@ fun CanvasControlOverlay(
                             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .horizontalScroll(rememberScrollState()),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
-                                IconButton(onClick = onAddChild) {
-                                    Icon(Icons.Default.Add, contentDescription = "Tambah Sub-Cabang", tint = MaterialTheme.colorScheme.primary)
+                                IconButton(
+                                    onClick = onAddChild,
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Tambah Sub-Cabang", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                 }
                                 if (!isRootSelected) {
-                                    IconButton(onClick = onAddSibling) {
-                                        Icon(Icons.Default.AddCircle, contentDescription = "Tambah Cabang Sejajar", tint = MaterialTheme.colorScheme.secondary)
+                                    IconButton(
+                                        onClick = onAddSibling,
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Icon(Icons.Default.AddCircle, contentDescription = "Tambah Cabang Sejajar", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
                                     }
                                 }
-                                IconButton(onClick = onEditText) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit Teks", tint = MaterialTheme.colorScheme.tertiary)
+                                IconButton(
+                                    onClick = onEditText,
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit Teks", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = onPickColor) {
-                                    Icon(Icons.Default.Palette, contentDescription = "Ubah Warna", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                IconButton(
+                                    onClick = onPickColor,
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(Icons.Default.Palette, contentDescription = "Ubah Warna", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = onPickShape) {
-                                    Icon(Icons.Default.Category, contentDescription = "Ubah Bentuk", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                IconButton(
+                                    onClick = onPickShape,
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(Icons.Default.Category, contentDescription = "Ubah Bentuk", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = onAddAttachment) {
-                                    Icon(Icons.Default.Attachment, contentDescription = "Tambah Lampiran", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (hasAttachments) {
+                                    IconButton(
+                                        onClick = onViewAttachments,
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Icon(Icons.Default.Visibility, contentDescription = "Lihat Lampiran Media", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                                IconButton(
+                                    onClick = onAddAttachment,
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(Icons.Default.Attachment, contentDescription = "Tambah Lampiran", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                 }
                                 if (!isRootSelected) {
-                                    IconButton(onClick = onDeleteNode) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Hapus Node", tint = MaterialTheme.colorScheme.error)
+                                    IconButton(
+                                        onClick = onDeleteNode,
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Hapus Node", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }

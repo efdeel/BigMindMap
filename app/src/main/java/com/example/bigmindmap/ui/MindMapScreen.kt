@@ -35,6 +35,7 @@ import com.example.bigmindmap.ui.components.ColorPickerDialog
 import com.example.bigmindmap.ui.components.ShapePickerDialog
 import com.example.bigmindmap.ui.components.NodeEditTextDialog
 import com.example.bigmindmap.ui.components.AttachmentDialog
+import com.example.bigmindmap.ui.components.MediaViewerDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,6 +178,13 @@ fun MindMapScreen(
                 }
             )
 
+            val hasAttachments = selectedNode != null && (
+                selectedNode.imageUri != null ||
+                selectedNode.videoUri != null ||
+                selectedNode.audioUri != null ||
+                !selectedNode.noteText.isNullOrBlank()
+            )
+
             // Pinch Zoom, Pan & Action Controls Overlay
             CanvasControlOverlay(
                 scale = uiState.scale,
@@ -188,6 +196,10 @@ fun MindMapScreen(
                 hasSelectedNode = selectedNode != null,
                 isRootSelected = selectedNode?.isRoot == true,
                 selectedNodeScale = selectedNode?.nodeScale ?: 1.0f,
+                hasAttachments = hasAttachments,
+                onViewAttachments = {
+                    viewModel.setShowMediaViewerDialog(true)
+                },
                 onZoomIn = { viewModel.zoomIn() },
                 onZoomOut = { viewModel.zoomOut() },
                 onBackToCenter = { viewModel.backToCenter() },
@@ -258,6 +270,20 @@ fun MindMapScreen(
                     onAddMedia = { type, uri ->
                         viewModel.updateNodeAttachment(selectedNode.id, type, uri)
                         viewModel.setShowAttachmentDialog(false)
+                    }
+                )
+            }
+
+            // Media Viewer Dialog
+            if (uiState.showMediaViewerDialog && selectedNode != null) {
+                MediaViewerDialog(
+                    node = selectedNode,
+                    onDismiss = { viewModel.setShowMediaViewerDialog(false) },
+                    onRemoveAttachment = { type ->
+                        viewModel.removeAttachment(selectedNode.id, type)
+                    },
+                    onUpdateNote = { newNote ->
+                        viewModel.updateNodeText(selectedNode.id, selectedNode.text, newNote)
                     }
                 )
             }

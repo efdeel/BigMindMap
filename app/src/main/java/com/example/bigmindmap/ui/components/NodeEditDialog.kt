@@ -182,14 +182,25 @@ fun AttachmentDialog(
     onDismiss: () -> Unit,
     onAddMedia: (type: String, uri: String) -> Unit
 ) {
-    val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) onAddMedia("image", uri.toString())
+    val context = LocalContext.current
+
+    val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val permanentUri = copyUriToInternalStorage(context, uri, "image")
+            onAddMedia("image", permanentUri)
+        }
     }
-    val videoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) onAddMedia("video", uri.toString())
+    val videoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val permanentUri = copyUriToInternalStorage(context, uri, "video")
+            onAddMedia("video", permanentUri)
+        }
     }
-    val audioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) onAddMedia("audio", uri.toString())
+    val audioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val permanentUri = copyUriToInternalStorage(context, uri, "audio")
+            onAddMedia("audio", permanentUri)
+        }
     }
 
     AlertDialog(
@@ -198,21 +209,21 @@ fun AttachmentDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
-                    onClick = { imageLauncher.launch("image/*") },
+                    onClick = { imageLauncher.launch(arrayOf("image/*")) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                     Text("Pilih Gambar")
                 }
                 Button(
-                    onClick = { videoLauncher.launch("video/*") },
+                    onClick = { videoLauncher.launch(arrayOf("video/*")) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.VideoFile, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                     Text("Pilih Video")
                 }
                 Button(
-                    onClick = { audioLauncher.launch("audio/*") },
+                    onClick = { audioLauncher.launch(arrayOf("audio/*")) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Audiotrack, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
@@ -226,6 +237,37 @@ fun AttachmentDialog(
             }
         }
     )
+}
+
+private fun copyUriToInternalStorage(context: android.content.Context, uri: android.net.Uri, mediaType: String): String {
+    return try {
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {}
+
+        val attachmentsDir = java.io.File(context.filesDir, "attachments").apply { mkdirs() }
+        val ext = when (mediaType) {
+            "image" -> "jpg"
+            "video" -> "mp4"
+            "audio" -> "m4a"
+            else -> "bin"
+        }
+        val targetFile = java.io.File(attachmentsDir, "attach_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.$ext")
+
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            java.io.FileOutputStream(targetFile).use { output ->
+                input.copyTo(output)
+            }
+        }
+
+        android.net.Uri.fromFile(targetFile).toString()
+    } catch (e: Exception) {
+        e.printStackTrace()
+        uri.toString()
+    }
 }
 
 @Composable
